@@ -63,7 +63,7 @@ Record in **Chrome** with the mic on and the volume up so the spoken replies are
 
 ## 4. GitHub link
 
-`https://github.com/<your-username>/awaaz-diary`. Fill this in after pushing.
+https://github.com/ayushman1511/awaaz-diary
 
 ## 5. How you used Wispr Flow to build (DRAFT: edit to match what you actually did)
 
