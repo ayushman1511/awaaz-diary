@@ -1,0 +1,8 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html { font-size: 18px; }
+body { @apply bg-cream text-slate-900 antialiased; font-family: 'Mukta', 'Noto Sans Devanagari', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+.tap { min-height: 56px; }
+button:focus-visible, input:focus-visible { outline: 3px solid #F59E0B; outline-offset: 2px; }
