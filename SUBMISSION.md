@@ -65,7 +65,7 @@ Record in **Chrome** with the mic on and the volume up so the spoken replies are
 
 https://github.com/ayushman1511/awaaz-diary
 
-## 5. How you used Wispr Flow to build (DRAFT: edit to match what you actually did)
+## 5. How you used Wispr Flow to build :
 
 > I built Awaaz Diary mostly by voice with Wispr Flow. I dictated the product spec, the voice flow, the failure cases ("Sunitha/Suneeta → Sunita Devi", "BP 1500 sahi nahi lagta") and the danger-sign rules straight into my AI coding assistant, mixing Hindi and English the way I'd explain it to a colleague. Flow handled the Hinglish without my switching keyboards. I also dictated the Hindi UI strings and test sentences, which let me write realistic Bhojpuri-accented Hinglish examples quickly. Building a voice product by voice kept me honest: if something was tiring to say to my own computer, it would be tiring for an ASHA too.
 
