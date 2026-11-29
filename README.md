@@ -116,6 +116,8 @@ src/components/       Record (voice state machine), Patients, Alerts, Summary
 
 It uses React 19, Vite and Tailwind on the front end and a thin Node API (Vercel functions, or `server/index.js` in Docker) that holds the Sarvam key. There is no login.
 
+## Off campus code - V45XSG
+
 ## Limits (honest)
 
 - Saaras and Bulbul need network. Offline, the app uses Chrome's speech recognition where the phone supports it, otherwise typing and samples; the rule parser and saving work fully offline. A production version would add an on-device ASR model.
