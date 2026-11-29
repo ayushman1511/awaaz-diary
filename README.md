@@ -1,5 +1,7 @@
 # आवाज़ डायरी · Awaaz Diary
 
+**Live demo:** https://awaaz-diary.vercel.app. Open it in Chrome and allow the mic.
+
 **A voice-first visit register for ASHA workers.** After a household visit, the ASHA presses one button and speaks the way she would report to her supervisor:
 
 > "सुनीता देवी, रामपुर, सात महीने प्रेग्नेंट, BP एक सौ पचास बाय सौ, आयरन की गोली नहीं ले रही, ANM को बुलाना है।"
