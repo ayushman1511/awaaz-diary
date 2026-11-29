@@ -31,7 +31,7 @@ const SEVERE = /^(tej|bahut|jyada|severe|bayankar|kapi|bahot|tij|teji)$/;
 // [code, regex over normalised text]
 const SYMPTOMS = [
   ['bleeding', /\bkun\b|bled|bleed|blid|rakt ?srav|rakt\b/],
-  ['headache', /\bs[ia]r ?(me |mein |men )?dard|headake|headache|hedek/],
+  ['headache', /\bs[ia]r ?(me |mein |men )?([a-z]+ )?dard|headake|headache|hedek/],
   ['blurred_vision', /dund|blur|najar kam|ank.{0,12}(kam dik|dund)/],
   ['convulsions', /daura|daure|jatke|jatka|convuls|mirgi|\bfits?\b/],
   ['swelling', /sujan|sujn|swel|suj gay/],

@@ -24,6 +24,7 @@ export default function Patients({ lang, patients, visits, openId, setOpenId }) 
   async function voiceSearch() {
     setListening(true);
     const r = await listen({ lang: SPEECH_LANG[lang], silenceMs: 1500, startTimeoutMs: 6000, onInterim: setQ }).promise;
+    if (r.transcript) setQ(r.transcript.replace(/[।.,]/g, ''));
     setListening(false);
     if (r.transcript) setQ(r.transcript.replace(/[।.]/g, ''));
   }
@@ -72,7 +73,7 @@ export default function Patients({ lang, patients, visits, openId, setOpenId }) 
           aria-label={t.searchPlaceholder}
           className="tap flex-1 min-w-0 rounded-2xl border-2 border-slate-300 px-4 text-lg focus:border-teal-700 outline-none bg-white"
         />
-        {canListen && (
+        {canListen() && (
           <button onClick={voiceSearch} aria-label={t.searchByVoice} className={`tap w-14 rounded-2xl grid place-items-center text-white ${listening ? 'bg-danger animate-pulse' : 'bg-teal-700'}`}>
             <MicIcon className="w-7 h-7" />
           </button>

@@ -131,3 +131,11 @@ describe('english speech', () => {
     expect(tb.symptoms).toEqual(expect.arrayContaining(['cough', 'weakness']));
   });
 });
+
+describe('severity words between symptom words', () => {
+  it('सिर में तेज दर्द is a severe headache', () => {
+    const r = parseVisit('सुनीता सात महीने प्रेग्नेंट सिर में तेज दर्द है');
+    expect(r.symptoms).toContain('severe_headache');
+    expect(codes(r)).toContain('severe_headache');
+  });
+});

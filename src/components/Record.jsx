@@ -4,13 +4,15 @@ import { parseVisit, parseCorrection, yesNo, VISIT_TYPES } from '../lib/parser.j
 import { applyDangerRules, implausible } from '../lib/danger.js';
 import { wordsToDigits } from '../lib/numbers.js';
 import { getApiKey } from '../lib/apikey.js';
+import { extractVisit, cloudReady } from '../lib/cloud.js';
+import { matchPatient } from '../lib/fuzzy.js';
 import { saveVisit } from '../lib/db.js';
-import { listen, speak, stopSpeaking, canListen } from '../lib/speech.js';
+import { listen, speak, stopSpeaking, canListen, prefetchSpeech } from '../lib/speech.js';
 import { MicIcon, RecordCard, VisitRow, DangerChip, visitIcon } from './ui.jsx';
 
 class Cancelled extends Error {}
 
-export default function Record({ lang, online, patients, visits, onSaved, onOpenPatient }) {
+export default function Record({ lang, online, cloud, patients, visits, onSaved, onOpenPatient }) {
   const t = T[lang];
   const [phase, setPhase] = useState('idle'); // idle | listening | understanding | question | readback | saved
   const [interim, setInterim] = useState('');
@@ -19,11 +21,13 @@ export default function Record({ lang, online, patients, visits, onSaved, onOpen
   const [changed, setChanged] = useState([]);
   const [question, setQuestion] = useState(null); // { text, kind: 'yesno'|'type'|'open'|'readback' }
   const [hearing, setHearing] = useState(false); // mic open while waiting for an answer
-  const [showType, setShowType] = useState(!canListen);
+  const [showType, setShowType] = useState(() => !canListen());
+  const [level, setLevel] = useState(0); // mic level 0..1
+  const [sttBusy, setSttBusy] = useState(false); // Saaras is transcribing
   const [micDenied, setMicDenied] = useState(false);
   const [typed, setTyped] = useState('');
   const [result, setResult] = useState(null); // { alert, offline }
-  const [engine, setEngine] = useState(null); // 'claude' | 'rules'
+  const [engine, setEngine] = useState(null); // 'sarvam' | 'claude' | 'rules'
 
   const flowId = useRef(0);
   const failures = useRef(0);
@@ -33,6 +37,10 @@ export default function Record({ lang, online, patients, visits, onSaved, onOpen
   ctx.current = { lang, online, patients, t };
 
   useEffect(() => () => cancel(), []);
+  // Warm Bulbul's cache for the lines she hears most, so they play instantly.
+  useEffect(() => {
+    if (cloud) [t.greet, t.notClear, t.saved, t.danger, t.whatChange].forEach((x) => prefetchSpeech(x, SPEECH_LANG[lang]));
+  }, [cloud, lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const check = (id) => {
     if (id !== flowId.current) throw new Cancelled();
@@ -58,10 +66,13 @@ export default function Record({ lang, online, patients, visits, onSaved, onOpen
   }
 
   async function listenOnce(opts) {
-    const h = listen({ lang: SPEECH_LANG[ctx.current.lang], onInterim: setInterim, ...opts });
+    const h = listen({ lang: SPEECH_LANG[ctx.current.lang], onInterim: setInterim, onLevel: setLevel, onState: (s) => setSttBusy(s === 'transcribing'), ...opts });
     listenRef.current = h;
     const r = await h.promise;
     listenRef.current = null;
+    setSttBusy(false);
+    setLevel(0);
+    if (r.transcript) setInterim(r.transcript);
     if (r.error === 'not-allowed' || r.error === 'service-not-allowed') {
       setMicDenied(true);
       setShowType(true);
@@ -85,7 +96,7 @@ export default function Record({ lang, online, patients, visits, onSaved, onOpen
       };
       (async () => {
         await speak(text, SPEECH_LANG[ctx.current.lang]);
-        if (!canListen || !answerRef.current || id !== flowId.current) return;
+        if (!canListen() || !answerRef.current || id !== flowId.current) return;
         for (let i = 0; i < 2 && answerRef.current && id === flowId.current; i++) {
           setHearing(true);
           const r = await listenOnce({ silenceMs: 1800, startTimeoutMs: 7000 });
@@ -103,6 +114,16 @@ export default function Record({ lang, online, patients, visits, onSaved, onOpen
 
   async function extract(text) {
     const { online, patients } = ctx.current;
+    const rules = parseVisit(text, { patients });
+    if (cloudReady()) {
+      try {
+        const r = mergeWithRules(await extractVisit(text, patients), rules, patients);
+        setEngine('sarvam');
+        return r;
+      } catch (e) {
+        console.warn('Sarvam extraction failed', e?.message);
+      }
+    }
     if (online && getApiKey()) {
       try {
         const ac = new AbortController();
@@ -117,7 +138,7 @@ export default function Record({ lang, online, patients, visits, onSaved, onOpen
       }
     }
     setEngine('rules');
-    return parseVisit(text, { patients });
+    return rules;
   }
 
   async function startFromMic() {
@@ -271,14 +292,15 @@ export default function Record({ lang, online, patients, visits, onSaved, onOpen
           <p className="text-xl text-slate-700 text-center">{phase === 'listening' ? t.listening : t.greet}</p>
           <button
             onClick={startFromMic}
-            disabled={!canListen || micDenied}
+            disabled={!canListen() || micDenied}
             aria-label={phase === 'listening' ? t.tapToStop : t.tapToSpeak}
             className={`relative w-[120px] h-[120px] rounded-full grid place-items-center text-white shadow-mic transition active:scale-95 disabled:opacity-40 ${phase === 'listening' ? 'bg-danger' : 'bg-teal-700'}`}
           >
             {phase === 'listening' && (
               <>
                 <span className="absolute inset-0 rounded-full bg-danger/40 animate-ping" />
-                <span className="absolute -inset-3 rounded-full border-4 border-danger/30 animate-pulse" />
+                {/* ring grows with her voice */}
+                <span className="absolute rounded-full border-4 border-danger/40 transition-all duration-100" style={{ inset: `${-6 - level * 22}px` }} />
               </>
             )}
             <MicIcon className="w-14 h-14 relative" />
@@ -286,9 +308,17 @@ export default function Record({ lang, online, patients, visits, onSaved, onOpen
           <p className="text-slate-500">{phase === 'listening' ? t.tapToStop : t.tapToSpeak}</p>
           {phase === 'listening' && (
             <div className="w-full min-h-[96px] rounded-2xl bg-white shadow-card p-4 text-xl leading-relaxed" aria-live="polite">
-              {interim || <span className="text-slate-400">…</span>}
+              {sttBusy ? (
+                <span className="flex items-center gap-2 text-teal-800">
+                  <span className="w-5 h-5 rounded-full border-4 border-teal-100 border-t-teal-700 animate-spin" />
+                  {lang === 'hi' ? 'आवाज़ लिख रहे हैं…' : 'Writing down your words…'}
+                </span>
+              ) : (
+                interim || <span className="text-slate-400">…</span>
+              )}
             </div>
           )}
+          {cloud && phase === 'idle' && <p className="text-sm text-slate-400">🎙️ Sarvam AI · Saaras + Bulbul</p>}
         </div>
       )}
 
@@ -309,7 +339,7 @@ export default function Record({ lang, online, patients, visits, onSaved, onOpen
             <p className="text-2xl font-bold text-slate-900" aria-live="assertive">
               {question.text}
             </p>
-            <Hearing on={hearing} text={interim} lang={lang} />
+            <Hearing on={hearing} text={sttBusy ? (lang === 'hi' ? 'आवाज़ लिख रहे हैं…' : 'Writing down…') : interim} lang={lang} />
           </div>
           {question.kind === 'yesno' && (
             <div className="grid grid-cols-2 gap-3">
@@ -340,7 +370,7 @@ export default function Record({ lang, online, patients, visits, onSaved, onOpen
           <RecordCard rec={rec} lang={lang} changed={changed} />
           <div className="rounded-2xl bg-teal-50 p-4">
             <p className="text-lg text-teal-900">🔊 {question?.text}</p>
-            <Hearing on={hearing} text={interim} lang={lang} />
+            <Hearing on={hearing} text={sttBusy ? (lang === 'hi' ? 'आवाज़ लिख रहे हैं…' : 'Writing down…') : interim} lang={lang} />
           </div>
           <div className="grid grid-cols-[2fr_1fr] gap-3">
             <button className="tap rounded-2xl bg-green-600 text-white text-2xl font-bold" onClick={() => answer({ tap: 'yes' })}>
@@ -351,7 +381,7 @@ export default function Record({ lang, online, patients, visits, onSaved, onOpen
             </button>
           </div>
           {engine && (
-            <p className="text-center text-sm text-slate-400">{engine === 'claude' ? 'Claude' : lang === 'hi' ? 'ऑफ़लाइन समझ' : 'Offline parser'}</p>
+            <p className="text-center text-sm text-slate-400">{engine === 'sarvam' ? 'Sarvam AI · Saaras · Bulbul' : engine === 'claude' ? 'Claude' : lang === 'hi' ? 'ऑफ़लाइन समझ' : 'Offline parser'}</p>
           )}
         </div>
       )}
@@ -405,7 +435,7 @@ export default function Record({ lang, online, patients, visits, onSaved, onOpen
           </ol>
         </div>
       )}
-      {!canListen && <p className="rounded-2xl bg-saffron-50 p-4 text-lg">{t.noSpeech}</p>}
+      {!canListen() && <p className="rounded-2xl bg-saffron-50 p-4 text-lg">{t.noSpeech}</p>}
 
       {phase !== 'saved' && phase !== 'understanding' && (
         <div className="flex flex-col gap-3">
@@ -471,3 +501,34 @@ function Hearing({ on, text, lang }) {
 }
 
 export { DangerChip };
+
+/**
+ * Combine Sarvam 105B's fields with the offline parser. The model fills gaps
+ * and understands free speech; the parser keeps canonical spellings and makes
+ * sure no symptom or danger sign is ever lost.
+ */
+function mergeWithRules(llm, rules, patients) {
+  const pick = (k) => (llm[k] ?? null) !== null && llm[k] !== '' ? llm[k] : rules[k];
+  const out = { ...rules };
+  for (const k of ['visit_type', 'pregnancy_month', 'bp_systolic', 'bp_diastolic', 'weight_kg', 'temperature_f', 'medicines_status', 'next_action']) out[k] = pick(k);
+  out.village = rules.village || llm.village || null;
+
+  // Name: whichever reading matches her register better.
+  const llmMatch = llm.patient_name ? matchPatient(llm.patient_name, out.village, patients) : null;
+  if (llmMatch && llmMatch.score >= 0.6 && (!rules._match || llmMatch.score > rules._match.score)) {
+    out._match = { ...llmMatch, spoken: llm.patient_name };
+    out.patient_name = llm.patient_name;
+  } else if (!rules._match) out.patient_name = rules.patient_name || llm.patient_name || null;
+
+  const sym = new Set([...(rules.symptoms || []), ...(llm.symptoms || [])]);
+  if (sym.has('severe_headache')) sym.delete('headache');
+  out.symptoms = [...sym];
+  if (llm.follow_up_days && !rules.follow_up_date) {
+    const d = new Date();
+    d.setDate(d.getDate() + llm.follow_up_days);
+    out.follow_up_date = d.toISOString().slice(0, 10);
+  }
+  out.danger_signs = [...rules.danger_signs, ...(llm.danger_signs || []).map((code) => ({ code, uncertain: /maybe/.test(code) }))];
+  out.missing_fields = [!out.patient_name && 'patient_name', !out.visit_type && 'visit_type'].filter(Boolean);
+  return applyDangerRules(out);
+}

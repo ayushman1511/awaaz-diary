@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { T, SPEECH_LANG } from './i18n.js';
 import { seedIfEmpty, listPatients, listVisits, listAlerts, syncPending, resetDemo } from './lib/db.js';
-import { speak, setMuted } from './lib/speech.js';
+import { speak, setMuted, unlockAudio } from './lib/speech.js';
+import { checkCloud, setOnline, onCloudChange } from './lib/cloud.js';
 import { getApiKey, setApiKey } from './lib/apikey.js';
 import Record from './components/Record.jsx';
 import Patients from './components/Patients.jsx';
@@ -41,6 +42,14 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [seenAlerts, setSeenAlerts] = useState(() => localStorage.getItem('awaaz.seenAlerts') || '');
   const online = useOnline(forceOffline);
+  const [cloud, setCloud] = useState(false); // Sarvam reachable
+
+  useEffect(() => {
+    const off = onCloudChange(setCloud);
+    checkCloud();
+    return off;
+  }, []);
+  useEffect(() => setOnline(online), [online]);
   const t = T[lang];
 
   const refresh = useCallback(async () => {
@@ -83,6 +92,7 @@ export default function App() {
   function begin() {
     sessionStorage.setItem('awaaz.started', '1');
     setStarted(true);
+    unlockAudio();
     speak(t.greet, SPEECH_LANG[lang]);
   }
 
@@ -118,7 +128,7 @@ export default function App() {
       {toast && <div className="bg-green-600 text-white text-center font-semibold py-2">✓ {toast}</div>}
 
       <main className="flex-1 px-4 pt-4 pb-28">
-        {tab === 'record' && <Record lang={lang} online={online} patients={data.patients} visits={data.visits} onSaved={refresh} onOpenPatient={openPatient} />}
+        {tab === 'record' && <Record lang={lang} online={online} cloud={cloud} patients={data.patients} visits={data.visits} onSaved={refresh} onOpenPatient={openPatient} />}
         {tab === 'patients' && <Patients lang={lang} patients={data.patients} visits={data.visits} openId={openId} setOpenId={setOpenId} />}
         {tab === 'alerts' && <Alerts lang={lang} alerts={data.alerts} onOpenPatient={openPatient} />}
         {tab === 'summary' && <Summary lang={lang} visits={data.visits} />}
@@ -163,6 +173,7 @@ export default function App() {
           lang={lang}
           onClose={() => setSettings(false)}
           forceOffline={forceOffline}
+          cloud={cloud}
           setForceOffline={setForceOffline}
           mute={mute}
           setMute={setMute}
@@ -177,7 +188,7 @@ export default function App() {
   );
 }
 
-function Settings({ lang, onClose, forceOffline, setForceOffline, mute, setMute, onReset }) {
+function Settings({ lang, onClose, cloud, forceOffline, setForceOffline, mute, setMute, onReset }) {
   const t = T[lang];
   const [key, setKey] = useState(getApiKey());
   return (
@@ -196,6 +207,9 @@ function Settings({ lang, onClose, forceOffline, setForceOffline, mute, setMute,
           />
           <span className="text-sm text-slate-500">{t.aiMode(!!key)}</span>
         </label>
+        <p className={`rounded-2xl px-4 py-3 font-semibold ${cloud ? 'bg-teal-50 text-teal-800' : 'bg-slate-100 text-slate-600'}`}>
+          {cloud ? '✓ Sarvam AI: Saaras (सुनना) · Bulbul (बोलना) · Sarvam 105B (समझना)' : lang === 'hi' ? 'Sarvam AI उपलब्ध नहीं – फ़ोन की आवाज़ और ऑफ़लाइन समझ चल रही है' : 'Sarvam AI unavailable – using on-device voice and offline parser'}
+        </p>
         <Toggle label={t.simOffline} on={forceOffline} set={setForceOffline} />
         <Toggle label={t.mute} on={mute} set={setMute} />
         <button className="tap rounded-2xl bg-slate-100 font-semibold" onClick={onReset}>
