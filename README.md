@@ -10,13 +10,29 @@ The app turns this into a structured health record, reads it back in Hindi, and 
 
 Built for the *India Runs on Voice* hackathon (Scaler × Wispr Flow), Healthcare track.
 
+## Powered by Sarvam AI
+
+Awaaz Diary's full voice loop runs on [Sarvam AI](https://www.sarvam.ai), India's models for Indian languages:
+
+| Step | Sarvam model | What it does |
+|---|---|---|
+| Hearing her | **Saaras v4** (speech to text) | Turns her Hindi, Hinglish or English note into text, with key terms like ASHA, ANM, BP and IFA spelt consistently |
+| Understanding | **Sarvam-105B** | Fills the structured visit record. Our own rule parser runs alongside it, and its numbers and danger-sign rules always win |
+| Speaking back | **Bulbul v4** (text to speech) | Reads the record and questions back to her in a natural Hindi voice |
+
+> **🔑 Awaaz Diary needs a Sarvam AI API key for the full voice experience.**
+> Get one at [dashboard.sarvam.ai](https://dashboard.sarvam.ai) and set it as `SARVAM_API_KEY` (see [Run it](#run-it)).
+> The key stays on the server: the browser only talks to this app's `/api/*` routes and never sees it.
+>
+> **Without a key the app still starts and works**: it falls back to Chrome's built-in speech recognition and voice, and the offline rule parser fills the record. `/api/health` reports `{"sarvam": false}` in that mode.
+
 ## The voice flow
 
 | Step | What she does | What the app does |
 |---|---|---|
 | 1. Home | Opens the app | Says "विज़िट के बारे में बताइए। माइक दबाइए।" and shows a 120 px mic |
 | 2. Speak | Taps the mic and talks (Hindi, Hinglish or English) | Shows a live transcript and stops after 3 s of silence |
-| 3. Understand | — | "समझ रहे हैं…": Claude extraction, or the offline rule parser |
+| 3. Understand | — | "समझ रहे हैं…": Sarvam extraction checked by the rule parser, or the rule parser alone offline |
 | 4. Clarify (only if needed) | Answers by voice or a tap | Asks only for what's missing ("किस के घर गई थीं?"), confirms a misheard name ("क्या आप रामपुर की सुनीता देवी की बात कर रही हैं?"), and questions impossible values ("BP 1500 सही नहीं लगता") |
 | 5. Read back | Says "हाँ" or just the correction | Reads the summary aloud. A correction updates that one field and reads only that field back |
 | 6. Save | — | "सेव हो गया।" For a danger sign: red banner and "खतरे का संकेत। ANM को अलर्ट भेजा गया।" |
@@ -45,15 +61,40 @@ Hindi is the default, with an English toggle. Colours are teal `#0F766E`, saffro
 
 ## Run it
 
+### 1. Set your Sarvam AI key (recommended)
+
 ```bash
-npm install
-npm run dev      # open in Chrome; on a phone use Chrome for Android
-npm test         # 17 parser tests: Hindi/Hinglish/English, numbers, negation, danger rules
+cp .env.example .env
+# then edit .env:  SARVAM_API_KEY=<your key from dashboard.sarvam.ai>
 ```
 
-Speech recognition uses the Web Speech API, so use **Chrome** on desktop or Android.
+You can skip this step: the app starts without a `.env` file and runs on Chrome's speech recognition and the offline parser.
 
-**Claude extraction (optional):** open ⚙️ Settings and paste an Anthropic API key. It is stored only in the browser's localStorage. With a key and network, extraction uses `claude-opus-5-5` with a strict JSON schema. Without one, or when offline, the built-in rule parser handles everything, so the demo always works. Settings also has an **Offline mode** switch for demos.
+### 2a. With Docker (one command)
+
+```bash
+docker compose up --build
+```
+
+Open **http://localhost:3000** in Chrome and allow the mic. Docker Compose reads `SARVAM_API_KEY` from `.env` (or from your shell) and passes it to the server. To check whether Sarvam is on, open http://localhost:3000/api/health.
+
+### 2b. Without Docker
+
+```bash
+npm install
+npm run dev      # http://localhost:5173 — serves the app and the /api routes, reads .env
+npm test         # 21 tests: Hindi/Hinglish/English, numbers, negation, corrections, danger rules
+```
+
+For a production-style run: `npm run build && npm start` (port 3000).
+
+Use **Chrome** on desktop or Android. Mic recording for Saaras works in any modern browser, but the keyless fallback needs Chrome's speech recognition.
+
+**Claude extraction (optional, browser-only):** if Sarvam is not configured, you can open ⚙️ Settings and paste an Anthropic API key. It is stored only in the browser's localStorage and is used for extraction (`claude-opus-5-5`, strict JSON schema). Settings also has an **Offline mode** switch for demos.
+
+### Deploying
+
+On Vercel the `api/` folder deploys as serverless functions. Add `SARVAM_API_KEY` as a Production environment variable in the Vercel project.
 
 ## How it's built
 
@@ -63,16 +104,20 @@ src/lib/translit.js   Devanagari → Roman + phonetic key (for cross-script matc
 src/lib/fuzzy.js      patient name matching (Levenshtein + phonetic)
 src/lib/parser.js     offline rule-based extractor, yes/no detection, spoken corrections
 src/lib/danger.js     danger-sign rules + implausible-value checks (run on every record)
-src/lib/llm.js        Claude structured extraction (lazy-loaded)
-src/lib/speech.js     SpeechRecognition (hi-IN / en-IN, interim results, 3 s silence) + speechSynthesis
+src/lib/llm.js        Claude structured extraction (optional, lazy-loaded)
+src/lib/cloud.js      browser client for the /api routes (Sarvam)
+api/                  stt.js (Saaras v4), tts.js (Bulbul v4), extract.js (Sarvam-105B), health.js
+server/sarvam.js      server-only Sarvam client; the API key never reaches the browser
+server/index.js       Node server for Docker / npm start: serves dist/ and api/ on one port
+src/lib/speech.js     mic recording + voice detection for Saaras, Bulbul playback; Chrome SpeechRecognition / speechSynthesis fallback
 src/lib/db.js         IndexedDB: patients, visits, alerts; seeded demo register for "Kavita, ASHA – Rampur"
 src/components/       Record (voice state machine), Patients, Alerts, Summary
 ```
 
-It uses React 19, Vite and Tailwind. There is no backend and no login.
+It uses React 19, Vite and Tailwind on the front end and a thin Node API (Vercel functions, or `server/index.js` in Docker) that holds the Sarvam key. There is no login.
 
 ## Limits (honest)
 
-- Chrome's speech recognition needs network on most phones. Offline, the app falls back to typing and samples. A production version would use an on-device or Bhashini/Sarvam ASR model.
+- Saaras and Bulbul need network. Offline, the app uses Chrome's speech recognition where the phone supports it, otherwise typing and samples; the rule parser and saving work fully offline. A production version would add an on-device ASR model.
 - "Sync" and "alert sent to ANM" are simulated. Production would push to the ANM's phone by SMS or WhatsApp and export to RCH/ANMOL.
 - Hindi ASR on field audio still has real error rates, which is why every record is read back before it is saved.

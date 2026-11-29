@@ -1,0 +1,10 @@
+services:
+  awaaz-diary:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # Optional. Without a key the app still starts and works with the
+      # browser's speech recognition and the offline parser.
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+    restart: unless-stopped
