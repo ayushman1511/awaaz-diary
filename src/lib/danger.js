@@ -36,9 +36,19 @@ export function applyDangerRules(rec) {
   if (sym.has('swelling') && maternal) add('swelling_maybe', true);
   if (sym.has('breathless')) add('breathing_maybe', true);
 
+  // Signs read off a number follow the number: once BP is corrected from
+  // 1500/100 to 120/80, the old "high BP" must go. A flag from the model is kept
+  // only if no number was said and it fits the visit (the model has been seen to
+  // put "high BP in pregnancy" on a newborn with no BP).
+  const fromVitals = {
+    high_bp: rec.bp_systolic != null || rec.bp_diastolic != null || !maternal,
+    newborn_fever: rec.temperature_f != null || !newborn,
+  };
+
   // Keep anything else the LLM flagged - never drop a sign.
   for (const s of rec.danger_signs || []) {
     const code = typeof s === 'string' ? s : s.code;
+    if (fromVitals[code]) continue;
     if (code && !signs.some((x) => x.code === code)) {
       signs.push(
         DANGER_LABELS[code]

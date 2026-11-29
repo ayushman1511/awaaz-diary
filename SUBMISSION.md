@@ -48,7 +48,7 @@ At the door, her hands hold the BP cuff, the bag and the baby, and her eyes are 
 
 ## 3. 3-minute screen recording: shot list
 
-Record in **Chrome** with the mic on and the volume up so the spoken replies are audible. A phone, or Chrome DevTools mobile view (375×812), both work. Before you start, use ⚙️ → "डेमो डेटा रीसेट".
+Record in **Chrome** with the mic on and the volume up so the spoken replies are audible. A phone, or Chrome DevTools mobile view (375×812), both work. Before you start, use ⚙️ → "डेमो डेटा रीसेट". Use wired earphones, or keep the laptop speaker volume moderate: the mic can pick up the app's own voice and transcribe it as your answer. Record the screen audio separately if you can.
 
 | Time | Show | Say / do |
 |---|---|---|

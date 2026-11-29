@@ -26,6 +26,8 @@ export const EMPTY_RECORD = {
 };
 
 const NEG = /^(nahi|nahin|nai|na|no|not|mat|nahim)$/;
+const STOPPED = /^(band|chor|chod|chhod|chodi|stop|stoped|stopped|katm|katam|khatam|finished|skip|skipped|miss|missed)$/;
+const TAKING = /^(le|leti|lete|leta|li|liya|lena|ka|kati|kate|kai|kana|kha|khati|pi|piti|taking|takes|took|take|eating|regular|roj)$/;
 const SEVERE = /^(tej|bahut|jyada|severe|bayankar|kapi|bahot|tij|teji)$/;
 
 // [code, regex over normalised text]
@@ -198,18 +200,27 @@ export function parseVisit(transcript, { patients = [], today = new Date(), part
   const calc = find(/kalsiyam|calcium|kailsiyam/);
   const tbMed = tb && find(/dava|davai|medicine|goli|tablet/);
   const meds = [];
+  // Taking / not taking / unknown. A bare name ("आयरन") says nothing about
+  // whether she takes it, so it records nothing: a stray word heard by the mic
+  // must not flip "नहीं ले रही" to "ले रही है". "बंद कर दी" / "छोड़ दी" = stopped.
+  const takeState = (idx, span) => {
+    const win = tokens.slice(idx, Math.min(tokens.length, idx + span)).map((x) => x.n);
+    if (win.some((n) => NEG.test(n) || STOPPED.test(n))) return 'no';
+    if (win.some((n) => TAKING.test(n))) return 'yes';
+    return null;
+  };
   const medStatus = (match, nameHi) => {
-    const idx = match.idx;
-    const neg = isNegatedAt(tokens, idx, 7);
-    return neg ? `${nameHi} नहीं ले रही` : `${nameHi} ले रही है`;
+    const s = takeState(match.idx, 7);
+    return s === 'no' ? `${nameHi} नहीं ले रही` : s === 'yes' ? `${nameHi} ले रही है` : null;
   };
   if (iron) meds.push(medStatus(iron, 'आयरन की गोली'));
   if (calc) meds.push(medStatus(calc, 'कैल्शियम की गोली'));
   if (tbMed) {
-    const idx = tbMed.idx;
-    meds.push(isNegatedAt(tokens, idx, 6) ? 'TB की दवाई छूट रही है' : 'TB की दवाई ले रहे हैं');
+    const s = takeState(tbMed.idx, 6);
+    meds.push(s === 'no' ? 'TB की दवाई छूट रही है' : s === 'yes' ? 'TB की दवाई ले रहे हैं' : null);
   }
-  if (meds.length) rec.medicines_status = meds.join(', ');
+  const said = meds.filter(Boolean);
+  if (said.length) rec.medicines_status = said.join(', ');
 
   // ---------- Next action ----------
   const actions = [];

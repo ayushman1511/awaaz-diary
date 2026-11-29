@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseVisit, parseCorrection, yesNo } from '../src/lib/parser.js';
-import { implausible } from '../src/lib/danger.js';
+import { implausible, applyDangerRules } from '../src/lib/danger.js';
 import { wordsToDigits } from '../src/lib/numbers.js';
 
 const patients = [
@@ -137,5 +137,31 @@ describe('severity words between symptom words', () => {
     const r = parseVisit('सुनीता सात महीने प्रेग्नेंट सिर में तेज दर्द है');
     expect(r.symptoms).toContain('severe_headache');
     expect(codes(r)).toContain('severe_headache');
+  });
+
+  it('medicine stopped counts as not taking', () => {
+    expect(parseVisit('आयरन की गोली बंद कर दी', { partial: true }).medicines_status).toMatch(/नहीं/);
+    expect(parseVisit('Ramesh TB ki dawai chhod di', { partial: true }).medicines_status).toMatch(/छूट/);
+    expect(parseVisit('ayaran ki goli kha rahi hai', { partial: true }).medicines_status).toBe('आयरन की गोली ले रही है');
+  });
+
+  it('a stray medicine word does not flip the status during correction', () => {
+    const r = parseVisit('सुनीता देवी, रामपुर, सात महीने प्रेग्नेंट, BP एक सौ पचास बाय सौ, आयरन की गोली नहीं ले रही', { patients });
+    expect(parseCorrection('आयरन।', r, { patients })).toEqual({});
+    expect(parseCorrection('BP एक सौ चालीस बाय नब्बे', r, { patients })).toEqual({ bp_systolic: 140, bp_diastolic: 90 });
+    expect(parseCorrection('आयरन की गोली ले रही है', r, { patients }).medicines_status).toBe('आयरन की गोली ले रही है');
+  });
+
+  it('a corrected BP clears the old high-BP sign', () => {
+    const before = applyDangerRules({ visit_type: 'antenatal', pregnancy_month: 7, bp_systolic: 1500, bp_diastolic: 100, symptoms: [], danger_signs: [] });
+    expect(before.danger_signs.map((d) => d.code)).toContain('high_bp');
+    const after = applyDangerRules({ ...before, bp_systolic: 120, bp_diastolic: 80 });
+    expect(after.danger_signs.map((d) => d.code)).not.toContain('high_bp');
+    // a high-BP flag with no number said is kept
+    const noNumber = applyDangerRules({ visit_type: 'antenatal', symptoms: [], danger_signs: [{ code: 'high_bp' }] });
+    expect(noNumber.danger_signs.map((d) => d.code)).toContain('high_bp');
+    // ...but not on a newborn visit
+    const baby = applyDangerRules({ visit_type: 'newborn', temperature_f: 101, symptoms: ['not_feeding'], danger_signs: ['high_bp', 'newborn_not_feeding'] });
+    expect(baby.danger_signs.map((d) => d.code).sort()).toEqual(['newborn_fever', 'newborn_not_feeding']);
   });
 });

@@ -69,7 +69,7 @@ export default function Record({ lang, online, cloud, patients, visits, onSaved,
     const h = listen({ lang: SPEECH_LANG[ctx.current.lang], onInterim: setInterim, onLevel: setLevel, onState: (s) => setSttBusy(s === 'transcribing'), ...opts });
     listenRef.current = h;
     const r = await h.promise;
-    listenRef.current = null;
+    if (listenRef.current === h) listenRef.current = null;
     setSttBusy(false);
     setLevel(0);
     if (r.transcript) setInterim(r.transcript);
@@ -87,22 +87,28 @@ export default function Record({ lang, online, cloud, patients, visits, onSaved,
     setInterim('');
     return new Promise((resolve) => {
       // Taps work even while the question is still being spoken.
-      answerRef.current = (a) => {
+      const mine = (a) => {
+        if (answerRef.current !== mine) return;
         answerRef.current = null;
         listenRef.current?.abort();
         stopSpeaking();
         setHearing(false);
         resolve(a);
       };
+      answerRef.current = mine;
+      // Only this question's own recording may answer it: a transcript that
+      // arrives after she already answered by tap or text belongs to nobody.
+      const open = () => answerRef.current === mine && id === flowId.current;
       (async () => {
         await speak(text, SPEECH_LANG[ctx.current.lang]);
-        if (!canListen() || !answerRef.current || id !== flowId.current) return;
-        for (let i = 0; i < 2 && answerRef.current && id === flowId.current; i++) {
+        if (!canListen() || !open()) return;
+        for (let i = 0; i < 2 && open(); i++) {
           setHearing(true);
           const r = await listenOnce({ silenceMs: 1800, startTimeoutMs: 7000 });
+          if (!open()) return;
           setHearing(false);
           if (r.error === 'not-allowed' || r.error === 'service-not-allowed') return;
-          if (r.transcript && answerRef.current) return answerRef.current({ text: r.transcript });
+          if (r.transcript) return mine({ text: r.transcript });
         }
         // nothing heard - buttons and the text box still work
       })();
@@ -510,7 +516,11 @@ export { DangerChip };
 function mergeWithRules(llm, rules, patients) {
   const pick = (k) => (llm[k] ?? null) !== null && llm[k] !== '' ? llm[k] : rules[k];
   const out = { ...rules };
-  for (const k of ['visit_type', 'pregnancy_month', 'bp_systolic', 'bp_diastolic', 'weight_kg', 'temperature_f', 'medicines_status', 'next_action']) out[k] = pick(k);
+  // Numbers: the parser converts spoken numbers deterministically, so its value
+  // wins; the model only fills a vital the parser could not find. (The model
+  // has been seen to turn "एक सौ चालीस" into 150.)
+  for (const k of ['pregnancy_month', 'bp_systolic', 'bp_diastolic', 'weight_kg', 'temperature_f']) out[k] = rules[k] ?? llm[k] ?? null;
+  for (const k of ['visit_type', 'medicines_status', 'next_action']) out[k] = pick(k);
   out.village = rules.village || llm.village || null;
 
   // Name: whichever reading matches her register better.
