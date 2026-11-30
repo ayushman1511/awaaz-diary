@@ -21,7 +21,7 @@ Awaaz Diary's full voice loop runs on [Sarvam AI](https://www.sarvam.ai), India'
 | Speaking back | **Bulbul v4** (text to speech) | Reads the record and questions back to her in a natural Hindi voice |
 
 > **🔑 Awaaz Diary needs a Sarvam AI API key for the full voice experience.**
-> Get one at [dashboard.sarvam.ai](https://dashboard.sarvam.ai) and set it as `SARVAM_API_KEY` (see [Run it](#run-it)).
+> Get one at [dashboard.sarvam.ai](https://dashboard.sarvam.ai) and set it as `SARVAM_API_KEY`=" sk_tgzboc3o_UFNnSVCBpIvF03KCjUIi9Fbq " (see [Run it](#run-it)).
 > The key stays on the server: the browser only talks to this app's `/api/*` routes and never sees it.
 >
 > **Without a key the app still starts and works**: it falls back to Chrome's built-in speech recognition and voice, and the offline rule parser fills the record. `/api/health` reports `{"sarvam": false}` in that mode.
